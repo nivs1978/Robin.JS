@@ -105,7 +105,7 @@ function parseProgram(buffer) {
       drawnPose: 0,
       drawnBase: sprite,
       drawnAbout: aboutFace,
-      speed: 0x0f,
+      blipColor: 0x0f,
       setMode(mode) {
         this.attributes[0] = mode & 255;
         this.attributes.fill(0, 1, 4);
@@ -743,7 +743,7 @@ class RuleMachine {
       case 97: return;
       case 98: world.playMusic?.(cursor.read()); return;
       case 99: world.stopMusic?.(); return;
-      case 100: mobile(this.objectNumber(cursor)).speed = cursor.read() & 255; return;
+      case 100: mobile(this.objectNumber(cursor)).blipColor = cursor.read() & 255; return;
       default: throw new Error(`Untranslated action ${opcode} in script`);
     }
   }
@@ -944,8 +944,7 @@ class RuleMachine {
       if (space < 0) return result.slice(0, -1);
       result = `${result.slice(0, space)}|${result.slice(space + 1)}`;
       line++;
-      column = 0;
-      index = space;
+      column = index - space;
     }
     return result;
   }

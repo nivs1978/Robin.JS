@@ -7,12 +7,12 @@ const assetSize = {
   sprite: 16,
   character: { width: 4, height: 8 }
 };
-const ideogramColumns = 20;
-const ideogramRows = 5;
+const ideogramCount = 100;
 const canvas = document.querySelector("#game");
 const ctx = canvas.getContext("2d", { alpha: false });
 const fadeOverlay = document.querySelector("#fade-overlay");
-const handCursor = new Image();
+const cursorImages = { idle: new Image(), active: new Image() };
+const cursorStyles = {};
 const cursorBitmap = document.createElement("canvas");
 const cursorContext = cursorBitmap.getContext("2d");
 const fadeQueue = [];
@@ -20,8 +20,10 @@ const fadeStepSeconds = 2 / 70;
 const fadeStepCount = 32;
 let activeFade = null;
 let faded = true;
-handCursor.addEventListener("load", updateHandCursor);
-handCursor.src = "hand.png";
+cursorImages.idle.addEventListener("load", updateHandCursor);
+cursorImages.active.addEventListener("load", updateHandCursor);
+cursorImages.idle.src = "ideogram/ide080.png";
+cursorImages.active.src = "ideogram/ide081.png";
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
@@ -46,18 +48,27 @@ new ResizeObserver(handleCanvasResize).observe(canvas);
 window.addEventListener("resize", handleCanvasResize);
 
 function updateHandCursor() {
-  if (!handCursor.complete || !handCursor.naturalWidth) return;
   const displayScale = canvas.getBoundingClientRect().width / screenSize.width;
-  const scale = Math.min(assetSize.ideogram * displayScale, 128) / Math.max(handCursor.naturalWidth, handCursor.naturalHeight);
-  const width = Math.max(1, Math.round(handCursor.naturalWidth * scale));
-  const height = Math.max(1, Math.round(handCursor.naturalHeight * scale));
-  cursorBitmap.width = width;
-  cursorBitmap.height = height;
-  cursorContext.imageSmoothingEnabled = false;
-  cursorContext.drawImage(handCursor, 0, 0, width, height);
-  const hotX = Math.min(width - 1, Math.round(52 * scale));
-  const hotY = Math.min(height - 1, Math.round(2 * scale));
-  canvas.style.cursor = `url("${cursorBitmap.toDataURL()}") ${hotX} ${hotY}, crosshair`;
+  for (const [state, image] of Object.entries(cursorImages)) {
+    if (!image.complete || !image.naturalWidth) continue;
+    const scale = Math.min(assetSize.ideogram * displayScale, 128) / Math.max(image.naturalWidth, image.naturalHeight);
+    const width = Math.max(1, Math.round(image.naturalWidth * scale));
+    const height = Math.max(1, Math.round(image.naturalHeight * scale));
+    cursorBitmap.width = width;
+    cursorBitmap.height = height;
+    cursorContext.imageSmoothingEnabled = false;
+    cursorContext.clearRect(0, 0, width, height);
+    cursorContext.drawImage(image, 0, 0, width, height);
+    const hotX = Math.min(width - 1, Math.round(52 * scale));
+    const hotY = Math.min(height - 1, Math.round(2 * scale));
+    cursorStyles[state] = `url("${cursorBitmap.toDataURL()}") ${hotX} ${hotY}, crosshair`;
+  }
+  applyHandCursor();
+}
+
+function applyHandCursor() {
+  const style = cursorStyles[game.cursorActive ? "active" : "idle"];
+  if (style) canvas.style.cursor = style;
 }
 
 function enqueueFade(kind, callback) {
@@ -110,10 +121,25 @@ function advanceFade(elapsed) {
 }
 
 const seasons = ["spring", "summer", "fall", "winter"];
-const assets = { images: new Map(), cubes: new Map(), sprites: new Map() };
-const iconAtlas = document.createElement("canvas");
-const iconAtlasContext = iconAtlas.getContext("2d", { willReadFrequently: true });
-let iconAtlasReady = false;
+// AERIAL.GFX's VGA palette, expanded from 6-bit to 8-bit components.
+const aerialPalette = (
+  "0000000000aa008a0000aaaaaa0000aa00aaaa5500aaaaaa5555550000ff00ff0000ffffff0000ff00ffffff00ffffff" +
+  "ffffffefefefdbdbdbcbcbcbbababaaaaaaa9a9a9a868686757575656565555555454545343434202020101010000000" +
+  "ffdbdbffbabaff9e9eff7d7dff5d5dff4141ff2020ff0000e70000cf0000b600009e0000860000710000590000410000" +
+  "ffebdbffdbbaffcb9effba7dffaa5dff9a41ff8a20ff7900e76d00cf6100b655009e4d00864100713800592c00412000" +
+  "ffffdbffffbaffff9effff7dfffb5dfff741fff720fff700e7db00cfc700b6ae009e9e00868600716d00595500414100" +
+  "fbffdbeff7bee3efaad7eb92cbe382bedb69b2d359a6cb4592ba3882aa2c719620618618517510416508345104284100" +
+  "dbffdbc3f7c3aeefae9aeb9a86e38675db7565d36155cb5141ba4138aa3428962420861c187510106508085104044100" +
+  "efffffd7ffffbefbffa6f7fb8ef3fb79effb61e7fb49dffb51d3e33cbecb2caab620969e1482860c6d6d045959004141" +
+  "dbefffbae3ff9ed7ff7dcbff5dbeff41b2ff20aaff009eff008ee7007dcf006db6005d9e004d86004171003059002441" +
+  "dbdbffbabeff9e9eff7d82ff5d61ff4141ff2024ff0004ff0004e70004cf0000b600009e000086000071000059000041" +
+  "dbffdbbeffba9eff9e82ff7d61ff5d41ff4120ff2000ff0000e30000c70000ae00009200007900005d00004100002800" +
+  "ffdbffffbaffff9effff7dffff5dffff41ffff20ffff00ffe300e7cb00cfb600b69e009e8600866d0071590059410041" +
+  "ffebdfffe3d3ffdbc7ffd7beffcfb2ffc7a6ffbe9effba92ffb282ffa671ff9e61f3965deb8e59df8a55d38251cb7d4d" +
+  "be7949b67145aa6941a2653c9e6138925d348a593082512c754d286d49245d4120553c1c493818413018382c1428200c" +
+  "ffffff".repeat(32)
+).match(/.{6}/g).map((color) => `#${color}`);
+const assets = { images: new Map(), cubes: new Map(), sprites: new Map(), icons: new Map() };
 const game = {
   mode: "intro",
   scene: "TITLE.GFX",
@@ -265,6 +291,7 @@ Promise.all([
       game.aerialView = false;
       game.cursorMode = 0;
       game.cursorActive = false;
+      applyHandCursor();
       game.loadScene("SCREEN.GFX");
       game.fullScreenImage = false;
       game.mode = "world";
@@ -799,7 +826,7 @@ function buttonUpdate(button, state) {
   if (game.cursorActive) { game.endTargeting(); return; }
   for (let index = 0; index < game.buttonStates.length; index++) if (game.buttonStates[index] === 3) game.buttonStates[index] = 2;
   game.buttonStates[button] = 3;
-  if (game.program.buttons[button].type === 1) { game.cursorActive = true; game.cursorMode = 1; }
+  if (game.program.buttons[button].type === 1) { game.cursorActive = true; game.cursorMode = 1; applyHandCursor(); }
   else game.pendingInput = 1;
 }
 
@@ -936,33 +963,23 @@ function drawGameText(text, x, y) {
 }
 
 function drawIcon(index, x, y, flip = false) {
-  const image = loadImage("ideogram.png");
-  if (!image.complete || image.naturalWidth === 0 || index < 0 || index >= ideogramColumns * ideogramRows) return;
-  if (!iconAtlasReady) {
-    iconAtlas.width = image.naturalWidth;
-    const sourceScale = image.naturalWidth / (ideogramColumns * assetSize.ideogram);
-    iconAtlas.height = Math.round(ideogramRows * assetSize.ideogram * sourceScale);
-    iconAtlasContext.drawImage(image, 0, 0, image.naturalWidth, iconAtlas.height, 0, 0, iconAtlas.width, iconAtlas.height);
-    const pixels = iconAtlasContext.getImageData(0, 0, iconAtlas.width, iconAtlas.height);
+  if (index < 0 || index >= ideogramCount) return;
+  if (!assets.icons.has(index)) {
+    const image = loadImage(`ideogram/ide${String(index).padStart(3, "0")}.png`);
+    if (!image.complete || image.naturalWidth === 0) return;
+    const icon = document.createElement("canvas");
+    icon.width = image.naturalWidth;
+    icon.height = image.naturalHeight;
+    const iconContext = icon.getContext("2d", { willReadFrequently: true });
+    iconContext.drawImage(image, 0, 0);
+    const pixels = iconContext.getImageData(0, 0, icon.width, icon.height);
     for (let offset = 0; offset < pixels.data.length; offset += 4) {
       if (pixels.data[offset] === 0 && pixels.data[offset + 1] === 24 && pixels.data[offset + 2] === 0) pixels.data[offset + 3] = 0;
     }
-    iconAtlasContext.putImageData(pixels, 0, 0);
-    iconAtlasReady = true;
+    iconContext.putImageData(pixels, 0, 0);
+    assets.icons.set(index, icon);
   }
-  const sourceWidth = iconAtlas.width / ideogramColumns;
-  const sourceHeight = iconAtlas.height / ideogramRows;
-  const sourceX = index % ideogramColumns * sourceWidth;
-  const sourceY = Math.floor(index / ideogramColumns) * sourceHeight;
-  if (!flip) {
-    ctx.drawImage(iconAtlas, sourceX, sourceY, sourceWidth, sourceHeight, x, y, assetSize.ideogram, assetSize.ideogram);
-    return;
-  }
-  ctx.save();
-  ctx.translate(x + assetSize.ideogram, y);
-  ctx.scale(-1, 1);
-  ctx.drawImage(iconAtlas, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, assetSize.ideogram, assetSize.ideogram);
-  ctx.restore();
+  drawImage(assets.icons.get(index), x, y, assetSize.ideogram, assetSize.ideogram, flip);
 }
 
 function drawScreenCommands() {
@@ -1125,7 +1142,7 @@ function drawAerial() {
   drawImage(aerialImage, 0, 0, screenSize.width, screenSize.height);
   for (const mobile of game.mobiles) {
     if ((mobile.type & 2) !== 0 || mobile.cellY === 0xff) continue;
-    ctx.fillStyle = mobile.id === game.host ? "#fff16c" : "#d5d38a";
+    ctx.fillStyle = aerialPalette[mobile.blipColor];
     ctx.fillRect(mobile.cellX * 4 + 1, mobile.cellY * 3 + 1, 1, 1);
   }
 }
@@ -1336,7 +1353,7 @@ function saveStatus() {
     setByte(0x2011 + slot, mobile?.seqCount ?? 0x10);
     setByte(0x2039 + slot, mobile?.seqName ?? 0xff);
     setWord(0x209f + slot * 2, game.signalStack[slot] ?? 0xffff);
-    setByte(0x20ef + slot, mobile?.speed ?? 0x0f);
+    setByte(0x20ef + slot, mobile?.blipColor ?? 0x0f);
   }
   file.set(game.interactionData, statusMapBytes + 0x351);
   file.set(game.buttonStates, statusMapBytes + 0x1ae9);
@@ -1412,7 +1429,7 @@ function loadStatus() {
       mobile.seqCount = getByte(0x2011 + slot);
       mobile.seqName = getByte(0x2039 + slot);
       game.signalStack[slot] = getWord(0x209f + slot * 2);
-      mobile.speed = getByte(0x20ef + slot);
+      mobile.blipColor = getByte(0x20ef + slot);
     }
     game.interactionData.set(file.subarray(statusMapBytes + 0x351, statusMapBytes + 0xfd1));
     game.buttonStates.set(file.subarray(statusMapBytes + 0x1ae9, statusMapBytes + 0x1afd));
@@ -1514,6 +1531,7 @@ function clearKeys() {
 function endTargeting() {
   game.cursorActive = false;
   game.cursorMode = 0;
+  applyHandCursor();
   for (let index = 0; index < game.buttonStates.length; index++) if (game.buttonStates[index] === 3) game.buttonStates[index] = 2;
 }
 
