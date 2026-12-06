@@ -48,15 +48,15 @@ window.addEventListener("resize", handleCanvasResize);
 function updateHandCursor() {
   if (!handCursor.complete || !handCursor.naturalWidth) return;
   const displayScale = canvas.getBoundingClientRect().width / screenSize.width;
-  const scale = Math.min(displayScale, 128 / Math.max(handCursor.naturalWidth, handCursor.naturalHeight));
+  const scale = Math.min(assetSize.ideogram * displayScale, 128) / Math.max(handCursor.naturalWidth, handCursor.naturalHeight);
   const width = Math.max(1, Math.round(handCursor.naturalWidth * scale));
   const height = Math.max(1, Math.round(handCursor.naturalHeight * scale));
   cursorBitmap.width = width;
   cursorBitmap.height = height;
   cursorContext.imageSmoothingEnabled = false;
   cursorContext.drawImage(handCursor, 0, 0, width, height);
-  const hotX = Math.min(width - 1, Math.round(5 * displayScale));
-  const hotY = Math.min(height - 1, Math.round(1 * displayScale));
+  const hotX = Math.min(width - 1, Math.round(52 * scale));
+  const hotY = Math.min(height - 1, Math.round(2 * scale));
   canvas.style.cursor = `url("${cursorBitmap.toDataURL()}") ${hotX} ${hotY}, crosshair`;
 }
 
@@ -1025,6 +1025,7 @@ function drawTitle() {
     const frame = animation.frames[game.introFrame];
     drawImage(loadImage(`ideogram/ide${String(frame).padStart(3, "0")}.png`), animation.x, animation.y, 16, 16);
   }
+  drawScreenCommands();
   drawSpeech();
 }
 
