@@ -1,14 +1,17 @@
 "use strict";
 
+const screenSize = { width: 320, height: 200 };
+const assetSize = {
+  cube: 32,
+  ideogram: 16,
+  sprite: 16,
+  character: { width: 4, height: 8 }
+};
+const ideogramColumns = 20;
+const ideogramRows = 5;
 const canvas = document.querySelector("#game");
-const outputContext = canvas.getContext("2d", { alpha: false });
+const ctx = canvas.getContext("2d", { alpha: false });
 const fadeOverlay = document.querySelector("#fade-overlay");
-const frameCanvas = document.createElement("canvas");
-frameCanvas.width = canvas.width;
-frameCanvas.height = canvas.height;
-const ctx = frameCanvas.getContext("2d");
-ctx.imageSmoothingEnabled = false;
-outputContext.imageSmoothingEnabled = false;
 const handCursor = new Image();
 const cursorBitmap = document.createElement("canvas");
 const cursorContext = cursorBitmap.getContext("2d");
@@ -19,11 +22,32 @@ let activeFade = null;
 let faded = true;
 handCursor.addEventListener("load", updateHandCursor);
 handCursor.src = "hand.png";
-new ResizeObserver(updateHandCursor).observe(canvas);
+
+function resizeCanvas() {
+  const bounds = canvas.getBoundingClientRect();
+  const pixelRatio = window.devicePixelRatio || 1;
+  const width = Math.max(1, Math.round(bounds.width * pixelRatio));
+  const height = Math.max(1, Math.round(bounds.height * pixelRatio));
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  ctx.setTransform(width / screenSize.width, 0, 0, height / screenSize.height, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+}
+
+function handleCanvasResize() {
+  resizeCanvas();
+  updateHandCursor();
+}
+
+resizeCanvas();
+new ResizeObserver(handleCanvasResize).observe(canvas);
+window.addEventListener("resize", handleCanvasResize);
 
 function updateHandCursor() {
   if (!handCursor.complete || !handCursor.naturalWidth) return;
-  const displayScale = canvas.getBoundingClientRect().width / canvas.width;
+  const displayScale = canvas.getBoundingClientRect().width / screenSize.width;
   const scale = Math.min(displayScale, 128 / Math.max(handCursor.naturalWidth, handCursor.naturalHeight));
   const width = Math.max(1, Math.round(handCursor.naturalWidth * scale));
   const height = Math.max(1, Math.round(handCursor.naturalHeight * scale));
@@ -233,8 +257,6 @@ Promise.all([
       game.scene = name;
       game.introAnimations = [];
       game.screenCommands = [];
-      game.statusIndicator = null;
-      game.statusCurrent = 0;
     };
     game.fadeOut = () => enqueueFade("out");
     game.fadeIn = () => enqueueFade("in");
@@ -906,35 +928,40 @@ function advanceWorldTick() {
 function drawGameText(text, x, y) {
   for (const character of String(text)) {
     const code = character.charCodeAt(0);
-    if (code < 127) drawImage(loadImage(`chars/char${String(code).padStart(3, "0")}.png`), x, y, 4, 8);
-    x += 4;
+    if (code < 127) {
+      drawImage(loadImage(`chars/char${String(code).padStart(3, "0")}.png`), x, y, assetSize.character.width, assetSize.character.height);
+    }
+    x += assetSize.character.width;
   }
 }
 
 function drawIcon(index, x, y, flip = false) {
   const image = loadImage("ideogram.png");
-  if (!image.complete || image.naturalWidth === 0 || index < 0 || index >= 100) return;
+  if (!image.complete || image.naturalWidth === 0 || index < 0 || index >= ideogramColumns * ideogramRows) return;
   if (!iconAtlasReady) {
-    iconAtlas.width = 320;
-    iconAtlas.height = 80;
-    iconAtlasContext.drawImage(image, 0, 0, 320, 80, 0, 0, 320, 80);
-    const pixels = iconAtlasContext.getImageData(0, 0, 320, 80);
+    iconAtlas.width = image.naturalWidth;
+    const sourceScale = image.naturalWidth / (ideogramColumns * assetSize.ideogram);
+    iconAtlas.height = Math.round(ideogramRows * assetSize.ideogram * sourceScale);
+    iconAtlasContext.drawImage(image, 0, 0, image.naturalWidth, iconAtlas.height, 0, 0, iconAtlas.width, iconAtlas.height);
+    const pixels = iconAtlasContext.getImageData(0, 0, iconAtlas.width, iconAtlas.height);
     for (let offset = 0; offset < pixels.data.length; offset += 4) {
       if (pixels.data[offset] === 0 && pixels.data[offset + 1] === 24 && pixels.data[offset + 2] === 0) pixels.data[offset + 3] = 0;
     }
     iconAtlasContext.putImageData(pixels, 0, 0);
     iconAtlasReady = true;
   }
-  const sourceX = index % 20 * 16;
-  const sourceY = Math.floor(index / 20) * 16;
+  const sourceWidth = iconAtlas.width / ideogramColumns;
+  const sourceHeight = iconAtlas.height / ideogramRows;
+  const sourceX = index % ideogramColumns * sourceWidth;
+  const sourceY = Math.floor(index / ideogramColumns) * sourceHeight;
   if (!flip) {
-    ctx.drawImage(iconAtlas, sourceX, sourceY, 16, 16, x, y, 16, 16);
+    ctx.drawImage(iconAtlas, sourceX, sourceY, sourceWidth, sourceHeight, x, y, assetSize.ideogram, assetSize.ideogram);
     return;
   }
   ctx.save();
-  ctx.translate(x + 16, y);
+  ctx.translate(x + assetSize.ideogram, y);
   ctx.scale(-1, 1);
-  ctx.drawImage(iconAtlas, sourceX, sourceY, 16, 16, 0, 0, 16, 16);
+  ctx.drawImage(iconAtlas, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, assetSize.ideogram, assetSize.ideogram);
   ctx.restore();
 }
 
@@ -958,7 +985,7 @@ function drawScreenCommands() {
     } else if (command.type === "object") {
       ctx.fillStyle = "#002018";
       ctx.fillRect(command.x, command.y, 16, 16);
-      drawImage(loadSprite(command.mobile.sprite), command.x, command.y, 16, 16);
+      drawImage(loadSprite(command.mobile.sprite), command.x, command.y, assetSize.sprite, assetSize.sprite);
     }
   }
 }
@@ -979,7 +1006,7 @@ function drawSpeech() {
 
 function drawStatusIndicator() {
   const indicator = game.statusIndicator;
-  if (!indicator) return;
+  if (!indicator || !ruleMachine?.startupComplete) return;
   const activeRows = game.statusCurrent * 4;
   const activeColor = game.statusDirection > 0 ? "#2024FF" : "#E70000";
   for (let row = 0; row < 100; row++) {
@@ -990,9 +1017,9 @@ function drawStatusIndicator() {
 
 function drawTitle() {
   ctx.fillStyle = "#050803";
-  ctx.fillRect(0, 0, 320, 200);
+  ctx.fillRect(0, 0, screenSize.width, screenSize.height);
   const imagePath = game.scene.toLowerCase().replace(/\.gfx$/, ".png");
-  drawImage(loadImage(imagePath), 0, 0, 320, 200);
+  drawImage(loadImage(imagePath), 0, 0, screenSize.width, screenSize.height);
   for (const animation of game.introAnimations) {
     if (!animation) continue;
     const frame = animation.frames[game.introFrame];
@@ -1002,7 +1029,7 @@ function drawTitle() {
 }
 
 function drawWorld() {
-  drawImage(gameImage, 0, 0, 320, 200);
+  drawImage(gameImage, 0, 0, screenSize.width, screenSize.height);
   drawScreenCommands();
   drawSpeech();
   drawStatusIndicator();
@@ -1077,7 +1104,7 @@ function drawCube(tiles, x, y, level) {
   if (tileIndex >= tiles.length) return;
   const left = 64 + (7 + x - y) * 16;
   const top = 16 + (4 + x + y - level * 2) * 8;
-  drawImage(tiles[tileIndex], left, top, 32, 32);
+  drawImage(tiles[tileIndex], left, top, assetSize.cube, assetSize.cube);
 }
 
 function drawMobile(mobile) {
@@ -1090,11 +1117,11 @@ function drawMobile(mobile) {
     return;
   }
   const sprite = mobile.drawnBase + mobile.drawnPose + ((mobile.drawnDirection & 1) !== 0 ? mobile.drawnAbout : 0);
-  if (sprite < 480) drawImage(loadSprite(sprite), left, top, 16, 16, flip);
+  if (sprite < 480) drawImage(loadSprite(sprite), left, top, assetSize.sprite, assetSize.sprite, flip);
 }
 
 function drawAerial() {
-  drawImage(aerialImage, 0, 0, 320, 200);
+  drawImage(aerialImage, 0, 0, screenSize.width, screenSize.height);
   for (const mobile of game.mobiles) {
     if ((mobile.type & 2) !== 0 || mobile.cellY === 0xff) continue;
     ctx.fillStyle = mobile.id === game.host ? "#fff16c" : "#d5d38a";
@@ -1107,7 +1134,6 @@ function render() {
   if (game.aerialView || game.mode === "aerial") drawAerial();
   else if (game.fullScreenImage) drawTitle();
   else drawWorld();
-  outputContext.drawImage(frameCanvas, 0, 0);
   requestAnimationFrame(render);
 }
 
@@ -1533,8 +1559,8 @@ function handlePointer(event) {
 function pointerPosition(event) {
   const bounds = canvas.getBoundingClientRect();
   return {
-    x: (event.clientX - bounds.left) * 320 / bounds.width,
-    y: (event.clientY - bounds.top) * 200 / bounds.height
+    x: (event.clientX - bounds.left) * screenSize.width / bounds.width,
+    y: (event.clientY - bounds.top) * screenSize.height / bounds.height
   };
 }
 
