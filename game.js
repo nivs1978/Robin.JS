@@ -8,6 +8,7 @@ const assetSize = {
   character: { width: 4, height: 8 }
 };
 const ideogramCount = 100;
+const gameTextFont = "8px 'Pirata One', sans-serif";
 const canvas = document.querySelector("#game");
 const ctx = canvas.getContext("2d", { alpha: false });
 const fadeOverlay = document.querySelector("#fade-overlay");
@@ -120,7 +121,8 @@ function advanceFade(elapsed) {
   if (!faded) fadeOverlay.style.display = "none";
 }
 
-const seasons = ["spring", "summer", "fall", "winter"];
+// Cube-set codes in ERULES.PRG are ordered spring, winter, summer, autumn.
+const seasons = ["spring", "winter", "summer", "fall"];
 // AERIAL.GFX's VGA palette, expanded from 6-bit to 8-bit components.
 const aerialPalette = (
   "0000000000aa008a0000aaaaaa0000aa00aaaa5500aaaaaa5555550000ff00ff0000ffffff0000ff00ffffff00ffffff" +
@@ -424,7 +426,7 @@ function updatePuffs() {
     mobile.puffFrame = 0xff;
     if (!mobile.onScreen || mobile.drawnBase === 0xffff || isIndoors(mobile)) continue;
     mobile.puffFrame = mobile.puff;
-    if (mobile.puff !== 0xff) mobile.puff--;
+    if (mobile.puff !== 0xff) mobile.puff = mobile.puff - 1 & 255;
   }
 }
 
@@ -952,14 +954,27 @@ function advanceWorldTick() {
   updateStatusIndicator();
 }
 
+function setGameTextFont() {
+  ctx.font = gameTextFont;
+  ctx.textBaseline = "top";
+}
+
+function measureGameText(text) {
+  setGameTextFont();
+  return ctx.measureText(gameTextValue(text)).width;
+}
+
+function gameTextValue(text) {
+  return String(text).replace(/[^\x00-\x7e]/g, " ");
+}
+
 function drawGameText(text, x, y) {
-  for (const character of String(text)) {
-    const code = character.charCodeAt(0);
-    if (code < 127) {
-      drawImage(loadImage(`chars/char${String(code).padStart(3, "0")}.png`), x, y, assetSize.character.width, assetSize.character.height);
-    }
-    x += assetSize.character.width;
-  }
+  setGameTextFont();
+  const gradient = ctx.createLinearGradient(0, y, 0, y + assetSize.character.height);
+  gradient.addColorStop(0, "#703800");
+  gradient.addColorStop(1, "#FC7800");
+  ctx.fillStyle = gradient;
+  ctx.fillText(gameTextValue(text), x, y);
 }
 
 function drawIcon(index, x, y, flip = false) {
@@ -985,8 +1000,9 @@ function drawIcon(index, x, y, flip = false) {
 function drawScreenCommands() {
   for (const command of game.screenCommands) {
     if (command.type === "text") {
+      const width = measureGameText(command.text);
       ctx.fillStyle = "#fff";
-      ctx.fillRect(command.x, command.y, String(command.text).length * 4, 8);
+      ctx.fillRect(command.x, command.y, width, assetSize.character.height);
       drawGameText(command.text, command.x, command.y);
     } else if (command.type === "bar") {
       let x = command.x;
@@ -1017,7 +1033,7 @@ function drawSpeech() {
   }
   const lines = game.speech.split("|");
   for (let index = 0; index < Math.min(2, lines.length); index++) {
-    drawGameText(lines[index], 70 + (61 - lines[index].length) * 2, lines.length > 1 ? index * 8 : 4);
+    drawGameText(lines[index], 192 - measureGameText(lines[index]) / 2, lines.length > 1 ? index * 8 : 4);
   }
 }
 

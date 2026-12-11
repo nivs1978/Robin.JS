@@ -6,6 +6,11 @@
 	<meta name="theme-color" content="#071006">
 	<title>The Adventures of Robin Hood</title>
 	<style>
+		@font-face {
+			font-family: "Pirata One";
+			src: url("font/PirataOne-Regular.ttf") format("truetype");
+			font-display: block;
+		}
 		* { box-sizing: border-box; }
 		html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #071006; }
 		body { display: grid; place-items: center; }
@@ -32,6 +37,6 @@
 	<canvas id="game" width="320" height="200" aria-label="The Adventures of Robin Hood"></canvas>
 	<div id="fade-overlay" aria-hidden="true"></div>
 	<script src="engine.js?v=8" defer></script>
-	<script src="game.js?v=8" defer></script>
+	<script src="game.js?v=10" defer></script>
 </body>
 </html>
